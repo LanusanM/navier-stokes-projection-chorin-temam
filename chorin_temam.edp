@@ -1,0 +1,14 @@
+// Paramètres
+real Re = 100, nu = 1./Re;
+real dt = 0.01, T = 10;
+int n = 40;
+
+// Maillage : labels 1=bas, 2=droite, 3=haut (couvercle), 4=gauche
+mesh Th = square(n, n);
+plot(Th, wait=1);
+
+// Espaces : Taylor-Hood P2/P1
+fespace Vh(Th, P2);
+fespace Qh(Th, P1);
+Vh u1 = 0, u2 = 0;   // fluide au repos
+Qh p = 0;
