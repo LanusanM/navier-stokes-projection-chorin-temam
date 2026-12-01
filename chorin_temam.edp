@@ -12,3 +12,34 @@ fespace Vh(Th, P2);
 fespace Qh(Th, P1);
 Vh u1 = 0, u2 = 0;   // fluide au repos
 Qh p = 0;
+
+// ÉTAPE 1 : calcul de la vitesse intermédiaire u^{n+1/2}
+
+Vh uh1, uh2, v1, v2;     // u^{n+1/2} et fonctions test
+Vh uo1, uo2;             // u^n (vitesse au pas précédent)
+
+problem Etape1([uh1, uh2], [v1, v2]) =
+    // terme temporel implicite
+    int2d(Th)( (uh1*v1 + uh2*v2)/dt
+    // diffusion : nu * (grad u, grad v)
+             + nu*(dx(uh1)*dx(v1) + dy(uh1)*dy(v1)
+                 + dx(uh2)*dx(v2) + dy(uh2)*dy(v2))
+    // convection linéarisée : (u^n . grad) u^{n+1/2}
+             + (uo1*dx(uh1) + uo2*dy(uh1))*v1
+             + (uo1*dx(uh2) + uo2*dy(uh2))*v2 )
+    // second membre : u^n / dt
+  - int2d(Th)( (uo1*v1 + uo2*v2)/dt )
+    // conditions aux limites de Dirichlet
+  + on(3, uh1=1, uh2=0)          // couvercle : u = (1,0)
+  + on(1, 2, 4, uh1=0, uh2=0);   // parois fixes : u = 0
+
+
+
+// ÉTAPE 2 : pression, problème de Poisson
+
+Qh q;
+real eps = 1e-10;
+
+problem Etape2(p, q) =
+    int2d(Th)( dx(p)*dx(q) + dy(p)*dy(q) + eps*p*q )
+  + int2d(Th)( (dx(uh1) + dy(uh2))*q/dt );
