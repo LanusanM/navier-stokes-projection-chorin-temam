@@ -1,7 +1,9 @@
 // Paramètres
-real Re = 100, nu = 1./Re;
-real dt = 0.01, T = 10;
-int n = 40;
+real Re = 100;
+real nu = 1./Re;
+real dt = 0.01; 
+real T = 4;
+int n = 10;
 
 // Maillage : labels 1=bas, 2=droite, 3=haut (couvercle), 4=gauche
 mesh Th = square(n, n);
@@ -13,23 +15,20 @@ fespace Qh(Th, P1);
 Vh u1 = 0, u2 = 0;   // fluide au repos
 Qh p = 0;
 
+
+
 // ÉTAPE 1 : calcul de la vitesse intermédiaire u^{n+1/2}
 
 Vh uh1, uh2, v1, v2;     // u^{n+1/2} et fonctions test
 Vh uo1, uo2;             // u^n (vitesse au pas précédent)
 
 problem Etape1([uh1, uh2], [v1, v2]) =
-    // terme temporel implicite
     int2d(Th)( (uh1*v1 + uh2*v2)/dt
-    // diffusion : nu * (grad u, grad v)
              + nu*(dx(uh1)*dx(v1) + dy(uh1)*dy(v1)
                  + dx(uh2)*dx(v2) + dy(uh2)*dy(v2))
-    // convection linéarisée : (u^n . grad) u^{n+1/2}
              + (uo1*dx(uh1) + uo2*dy(uh1))*v1
              + (uo1*dx(uh2) + uo2*dy(uh2))*v2 )
-    // second membre : u^n / dt
   - int2d(Th)( (uo1*v1 + uo2*v2)/dt )
-    // conditions aux limites de Dirichlet
   + on(3, uh1=1, uh2=0)          // couvercle : u = (1,0)
   + on(1, 2, 4, uh1=0, uh2=0);   // parois fixes : u = 0
 
@@ -46,13 +45,46 @@ problem Etape2(p, q) =
 
 
 
-// =====================================================
+
 // ÉTAPE 3 : correction (projection)
 //   u^{n+1} = u^{n+1/2} - dt * grad p^{n+1}
-// =====================================================
 macro Etape3()
     u1 = uh1 - dt*dx(p);
-    u2 = uh2 - dt*dy(p);  
+    u2 = uh2 - dt*dy(p);
+// EOM
+
+
+
+// Fonction de courant : -Lap(psi) = rot u, psi = 0 au bord
+Vh psi, phi;
+problem Courant(psi, phi) =
+    int2d(Th)( dx(psi)*dx(phi) + dy(psi)*dy(phi) )
+  - int2d(Th)( (dx(u2) - dy(u1))*phi )
+  + on(1, 2, 3, 4, psi=0);
+
+// Instants de visualisation
+real[int] tplot = [1, 2, 3, 4];
+int k = 0;
+
+// Boucle en temps
+int nt = T/dt;
+for (int it = 1; it <= nt; it++) {
+    uo1 = u1; uo2 = u2;   // u^n
+    Etape1;
+    Etape2;
+    Etape3;
+    real t = it*dt;
+    if (k < tplot.n && abs(t - tplot[k]) < dt/2) {
+        Courant;
+        plot(Th, wait=1, cmm="Q3 - maillage");
+        plot([u1, u2], value=1, wait=1, cmm="Q3 - vitesse t = "+t);
+        plot(p, fill=1, value=1, wait=1, cmm="Q3 - pression t = "+t);
+        plot(psi, nbiso=30, wait=1, cmm="Q3 - lignes de courant t = "+t);
+        k++;
+    }
+}
+
+
 
 
 
