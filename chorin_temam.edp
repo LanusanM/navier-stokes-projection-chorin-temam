@@ -1,27 +1,24 @@
-// Paramètres
-real Re = 100;
+// Parametres
+real Re = 100.;
 real nu = 1./Re;
-real dt = 0.01; 
-real T = 4;
-int n = 10;
+real dt = 0.01;
+real T  = 4.;
+int  N  = 40;
 
 // Maillage : labels 1=bas, 2=droite, 3=haut (couvercle), 4=gauche
-mesh Th = square(n, n);
+mesh Th = square(N, N);
 plot(Th, wait=1);
 
 // Espaces : Taylor-Hood P2/P1
 fespace Vh(Th, P2);
 fespace Qh(Th, P1);
-Vh u1 = 0, u2 = 0;   // fluide au repos
-Qh p = 0;
+Vh u1 = 0, u2 = 0;      // fluide au repos
+Qh p = 0, q;
 
+Vh uh1, uh2, v1, v2;    // u^{n+1/2} et fonctions test
+Vh uo1, uo2;            // u^n
 
-
-// ÉTAPE 1 : calcul de la vitesse intermédiaire u^{n+1/2}
-
-Vh uh1, uh2, v1, v2;     // u^{n+1/2} et fonctions test
-Vh uo1, uo2;             // u^n (vitesse au pas précédent)
-
+// ETAPE 1 : vitesse intermediaire
 problem Etape1([uh1, uh2], [v1, v2]) =
     int2d(Th)( (uh1*v1 + uh2*v2)/dt
              + nu*(dx(uh1)*dx(v1) + dy(uh1)*dy(v1)
@@ -29,33 +26,22 @@ problem Etape1([uh1, uh2], [v1, v2]) =
              + (uo1*dx(uh1) + uo2*dy(uh1))*v1
              + (uo1*dx(uh2) + uo2*dy(uh2))*v2 )
   - int2d(Th)( (uo1*v1 + uo2*v2)/dt )
-  + on(3, uh1=1, uh2=0)          // couvercle : u = (1,0)
-  + on(1, 2, 4, uh1=0, uh2=0);   // parois fixes : u = 0
+  + on(3, uh1=1, uh2=0)
+  + on(1, 2, 4, uh1=0, uh2=0);
 
-
-
-// ÉTAPE 2 : pression, problème de Poisson
-
-Qh q;
+// ETAPE 2 : Poisson-Neumann pour la pression
 real eps = 1e-10;
-
 problem Etape2(p, q) =
     int2d(Th)( dx(p)*dx(q) + dy(p)*dy(q) + eps*p*q )
   + int2d(Th)( (dx(uh1) + dy(uh2))*q/dt );
 
-
-
-
-// ÉTAPE 3 : correction (projection)
-//   u^{n+1} = u^{n+1/2} - dt * grad p^{n+1}
+// ETAPE 3 : correction u^{n+1} = u^{n+1/2} - dt grad p
 macro Etape3()
     u1 = uh1 - dt*dx(p);
     u2 = uh2 - dt*dy(p);
 // EOM
 
-
-
-// Fonction de courant : -Lap(psi) = rot u, psi = 0 au bord
+// Fonction de courant : -Lap psi = rot u, psi = 0 au bord
 Vh psi, phi;
 problem Courant(psi, phi) =
     int2d(Th)( dx(psi)*dx(phi) + dy(psi)*dy(phi) )
@@ -64,28 +50,29 @@ problem Courant(psi, phi) =
 
 // Instants de visualisation
 real[int] tplot = [1, 2, 3, 4];
-int k = 0;
+int nsteps = lrint(T/dt);
+ofstream fout("energie_div.txt");
 
-// Boucle en temps
-int nt = T/dt;
-for (int it = 1; it <= nt; it++) {
-    uo1 = u1; uo2 = u2;   // u^n
-    Etape1;
-    Etape2;
-    Etape3;
-    real t = it*dt;
-    if (k < tplot.n && abs(t - tplot[k]) < dt/2) {
-        Courant;
-        plot(Th, wait=1, cmm="Q3 - maillage");
-        plot([u1, u2], value=1, wait=1, cmm="Q3 - vitesse t = "+t);
-        plot(p, fill=1, value=1, wait=1, cmm="Q3 - pression t = "+t);
-        plot(psi, nbiso=30, wait=1, cmm="Q3 - lignes de courant t = "+t);
-        k++;
+for (int it = 1; it <= nsteps; it++) {
+  uo1 = u1; uo2 = u2;
+  Etape1;
+  Etape2;
+  Etape3;
+
+  real t = it*dt;
+
+  // Q5-Q6 : energie cinetique et norme L2 de la divergence
+  real E     = 0.5*int2d(Th)( u1^2 + u2^2 );
+  real divL2 = sqrt( int2d(Th)( (dx(u1) + dy(u2))^2 ) );
+  fout << t << " " << E << " " << divL2 << endl;
+
+  // Q3 : sorties aux instants de tplot
+  for (int k = 0; k < tplot.n; k++)
+    if (it == lrint(tplot[k]/dt)) {
+      Courant;
+      string tag = "t" + tplot[k];
+      plot([u1,u2], value=1, cmm="vitesse t="+t,  ps="vitesse_"+tag+".eps");
+      plot(p, fill=1, value=1, cmm="pression t="+t, ps="pression_"+tag+".eps");
+      plot(psi, nbiso=30, cmm="psi t="+t, ps="psi_"+tag+".eps");
     }
 }
-
-
-
-
-
-
